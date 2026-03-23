@@ -1,0 +1,21 @@
+{
+  "name": "obsidian-hard-wrap",
+  "version": "0.1.0",
+  "description": "Transparently hard-wrap markdown files on disk",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "test": "node --import tsx --test tests/wrap.test.ts"
+  },
+  "dependencies": {
+    "monkey-around": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.21.0",
+    "obsidian": "^1.6.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.4.0"
+  }
+}
