@@ -15,7 +15,10 @@ export default class HardWrapPlugin extends Plugin {
     // Apply monkey-patches
     this.unpatch = patchMarkdownView(this);
 
-    // Command: reformat current file
+    // Command: normalize the editor content by running unwrap → wrap → unwrap.
+    // This cleans up hard breaks that the plugin didn't insert — e.g. text
+    // pasted from an external source, or soft wraps added manually — without
+    // requiring a save/reload cycle.
     this.addCommand({
       id: "reformat-file",
       name: "Reformat current file with hard wraps",
@@ -35,19 +38,6 @@ export default class HardWrapPlugin extends Plugin {
         // Remove trailing newline that unwrap adds (editor may not want it)
         editor.setValue(editorText.endsWith("\n") ? editorText.slice(0, -1) : editorText);
         new Notice(`Hard Wrap: reformatted at ${config.columns} columns.`);
-      },
-    });
-
-    // Command: wrap and save without closing (force immediate save)
-    this.addCommand({
-      id: "force-save",
-      name: "Save current file (hard-wrapped)",
-      editorCallback: async (_editor, ctx) => {
-        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-        if (view) {
-          await view.save();
-          new Notice("Hard Wrap: saved.");
-        }
       },
     });
   }

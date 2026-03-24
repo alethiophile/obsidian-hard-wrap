@@ -61,10 +61,10 @@ Hard line breaks (trailing `\` or two trailing spaces) are preserved.
 
 In Settings > Hard Wrap:
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Enable hard-wrapping | on | Master toggle |
-| Column width | 80 | Wrap target (40–200) |
+| Setting              | Default | Description          |
+|----------------------|---------|----------------------|
+| Enable hard-wrapping | on      | Master toggle        |
+| Column width         | 80      | Wrap target (40–200) |
 
 ### Per-file override
 
@@ -92,10 +92,12 @@ Omitting the key uses the global default.
 
 ## Commands
 
-- **Reformat current file with hard wraps** — normalizes the file:
-  unwraps, then re-wraps cleanly. Useful after changing the column width
-  or after external edits.
-- **Save current file (hard-wrapped)** — triggers an immediate save.
+- **Reformat current file with hard wraps** — normalizes the editor
+  content by running unwrap → wrap → unwrap. This cleans up hard breaks
+  that the plugin didn't insert — e.g. text pasted from an external
+  source, or soft wraps added manually — without requiring a save/reload
+  cycle. Also useful after changing the column width or after external
+  edits.
 
 ## Source files
 
