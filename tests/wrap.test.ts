@@ -432,6 +432,76 @@ describe("mixed content", () => {
 });
 
 // -----------------------------------------------------------------------
+// Tab indentation
+// -----------------------------------------------------------------------
+describe("tab indentation", () => {
+  it("unwraps a tab-indented nested list item correctly", () => {
+    // Simulates what Obsidian produces when user presses Tab to indent a list item.
+    // After unwrap, the tab is consumed as indentation; wrap normalizes to spaces.
+    const input = "- Parent item.\n\t- Nested item that is long enough to wrap.\n";
+    const result = unwrap(input);
+    assert.ok(result.includes("- Parent item."), "Parent item preserved");
+    // The nested item must NOT be joined onto the parent's line
+    const lines = result.trimEnd().split("\n");
+    assert.ok(lines.length >= 2, `Expected at least 2 lines, got ${lines.length}`);
+    assert.equal(lines[0], "- Parent item.");
+    // The nested item should be recognized as a sub-list
+    assert.ok(lines[1].includes("- Nested item"), `Nested item on own line: "${lines[1]}"`);
+  });
+
+  it("round-trips tab-indented nested list through wrap/unwrap", () => {
+    // Editor state: user pressed Tab to nest a list item
+    const editorState = "- Parent item.\n\t- Nested item that is long enough to need wrapping at eighty columns.\n";
+    const wrapped = wrap(editorState, 80);
+    const reloaded = unwrap(wrapped);
+    // wrap normalizes indentation to spaces, so the tab becomes spaces on disk.
+    // After round-trip, the nested item uses spaces instead of the original tab.
+    // The structure must be preserved: nested item stays nested, not joined to parent.
+    const lines = reloaded.trimEnd().split("\n");
+    assert.equal(lines[0], "- Parent item.");
+    assert.ok(lines[1].includes("- Nested item that is long enough"), `Nested item on own line: "${lines[1]}"`);
+    // Verify the content is equivalent (unwrap of both should match)
+    assert.equal(unwrap(reloaded), unwrap(editorState));
+  });
+
+  it("wraps then unwraps tab-indented nested list preserving structure", () => {
+    const input = "- First item with enough text to wrap.\n\t- Nested item also with enough text to demonstrate wrapping behavior.\n- Third item.\n";
+    const wrapped = wrap(input, 40);
+    // Verify nested item is on its own line(s), not joined to parent
+    const lines = wrapped.trimEnd().split("\n");
+    const nestedStart = lines.findIndex(l => l.includes("Nested"));
+    assert.ok(nestedStart > 0, "Nested item should be on its own line");
+    assert.ok(!lines[0].includes("Nested"), "Nested item must not be on first line");
+    // Round-trip
+    const rt = unwrap(wrapped);
+    assert.equal(rt, unwrap(input));
+  });
+
+  it("handles tab-indented continuation lines in list items", () => {
+    // A list item whose continuation uses a tab for indentation
+    const input = "- Short item.\n\t- Nested item.\n- Another item.\n";
+    const result = unwrap(input);
+    const lines = result.trimEnd().split("\n");
+    assert.equal(lines[0], "- Short item.");
+    assert.ok(lines[1].includes("- Nested item."), `Expected nested marker on line 2, got: "${lines[1]}"`);
+    assert.ok(lines[2].includes("- Another item."));
+  });
+
+  it("tab-indented continuation line is recognized and joined", () => {
+    // A tab-indented continuation line under a list item should be
+    // recognized as indented (tab = 4 columns >= content indent of 2)
+    const input = "- Item.\n\tContinuation via tab.\n";
+    const result = unwrap(input);
+    // The tab is consumed as indentation; the continuation text is joined
+    assert.ok(result.includes("- Item."), "Item preserved");
+    assert.ok(result.includes("Continuation via tab."), "Continuation text preserved");
+    // Should be joined into one list item
+    const lines = result.trimEnd().split("\n");
+    assert.equal(lines.length, 1, `Expected 1 line, got ${lines.length}: ${JSON.stringify(lines)}`);
+  });
+});
+
+// -----------------------------------------------------------------------
 // Windows line endings
 // -----------------------------------------------------------------------
 describe("line endings", () => {

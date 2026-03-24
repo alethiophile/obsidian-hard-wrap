@@ -73,29 +73,42 @@ function blockquotePrefix(line: string): { rest: string; prefix: string } | null
 }
 
 /** Unordered list marker: -, *, + followed by 1+ spaces. */
-const UL_MARKER_RE = /^([ ]{0,3})([-*+])([ ]+)/;
+const UL_MARKER_RE = /^([ \t]{0,3})([-*+])([ \t]+)/;
 /** Ordered list marker: digits followed by . or ) then 1+ spaces. */
-const OL_MARKER_RE = /^([ ]{0,3})(\d{1,9}[.)]) ([ ]*)/;
+const OL_MARKER_RE = /^([ \t]{0,3})(\d{1,9}[.)])([ \t]+)/;
 /** Footnote definition: [^id]: */
-const FOOTNOTE_RE = /^(\[\^[^\]]+\]:)([ ]+)/;
+const FOOTNOTE_RE = /^(\[\^[^\]]+\]:)([ \t]+)/;
 
 interface ListMarkerInfo {
-  /** Full prefix string (indent + marker + spaces) */
+  /** Full prefix string (indent + marker + spaces) — the matched characters */
   fullPrefix: string;
-  /** Number of columns the continuation indent should be */
+  /** Column width of the full prefix (accounts for tabs) */
   contentIndent: number;
+}
+
+/** Compute the column width of a string, expanding tabs to tab stops. */
+function columnWidth(s: string, tabSize: number = 4): number {
+  let col = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\t") {
+      col = Math.floor(col / tabSize + 1) * tabSize;
+    } else {
+      col++;
+    }
+  }
+  return col;
 }
 
 function listMarker(line: string): ListMarkerInfo | null {
   let m = UL_MARKER_RE.exec(line);
   if (m) {
     const fullPrefix = m[0];
-    return { fullPrefix, contentIndent: fullPrefix.length };
+    return { fullPrefix, contentIndent: columnWidth(fullPrefix) };
   }
   m = OL_MARKER_RE.exec(line);
   if (m) {
     const fullPrefix = m[0];
-    return { fullPrefix, contentIndent: fullPrefix.length };
+    return { fullPrefix, contentIndent: columnWidth(fullPrefix) };
   }
   return null;
 }
@@ -104,7 +117,7 @@ function footnoteMarker(line: string): ListMarkerInfo | null {
   const m = FOOTNOTE_RE.exec(line);
   if (!m) return null;
   const fullPrefix = m[0];
-  return { fullPrefix, contentIndent: fullPrefix.length };
+  return { fullPrefix, contentIndent: columnWidth(fullPrefix) };
 }
 
 /**
@@ -202,7 +215,7 @@ export function unwrap(text: string): string {
     }
   }
 
-  unwrapLines(lines, i, lines.length, result, 0, null);
+  unwrapLines(lines, i, lines.length, result, null);
 
   return result.join("\n") + "\n";
 }
@@ -210,7 +223,6 @@ export function unwrap(text: string): string {
 /**
  * Core recursive unwrap processor.
  * Processes lines[start..end) and appends to result.
- * `baseIndent` is the number of characters of inherited indent (for list nesting).
  * `containerPrefix` is a prefix to prepend to every output line (for blockquotes).
  */
 function unwrapLines(
@@ -218,7 +230,6 @@ function unwrapLines(
   start: number,
   end: number,
   result: string[],
-  baseIndent: number,
   containerPrefix: string | null,
 ): void {
   let i = start;
@@ -248,8 +259,7 @@ function unwrapLines(
   let inTable = false;
 
   while (i < end) {
-    const line = lines[i];
-    const effective = baseIndent > 0 ? line.slice(Math.min(baseIndent, line.length)) : line;
+    const effective = lines[i];
 
     // --- Code fence ---
     const fence = codeFenceMarker(effective);
@@ -260,7 +270,7 @@ function unwrapLines(
       i++;
       // Consume until closing fence
       while (i < end) {
-        const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const inner = lines[i];
         emitLine(inner);
         const closeFence = codeFenceMarker(inner);
         if (closeFence && closeFence.char === fence.char && closeFence.count >= fence.count && inner.trim() === inner.trimStart().slice(0, closeFence.count)) {
@@ -372,7 +382,7 @@ function unwrapLines(
       if (htype <= 5) {
         // Types 1-5: consume until specific end condition
         while (i < end) {
-          const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+          const inner = lines[i];
           emitLine(inner);
           if (isHTMLBlockEnd(inner, htype)) {
             i++;
@@ -383,7 +393,7 @@ function unwrapLines(
       } else {
         // Types 6-7: consume until blank line
         while (i < end) {
-          const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+          const inner = lines[i];
           if (isBlank(inner)) break;
           emitLine(inner);
           i++;
@@ -392,8 +402,9 @@ function unwrapLines(
       continue;
     }
 
-    // --- Indented code block (only at top level, not in lists) ---
-    if (baseIndent === 0 && containerPrefix === null && isIndentedCode(effective) && paragraphBuffer === null) {
+    // --- Indented code block (not inside blockquotes — list context is handled
+    //     by stripping indentation before recursion) ---
+    if (containerPrefix === null && isIndentedCode(effective) && paragraphBuffer === null) {
       flushParagraph();
       inTable = false;
       emitLine(effective);
@@ -412,7 +423,7 @@ function unwrapLines(
       innerLines.push(bq.rest);
       i++;
       while (i < end) {
-        const nextLine = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const nextLine = lines[i];
         const nextBq = blockquotePrefix(nextLine);
         if (nextBq) {
           innerLines.push(nextBq.rest);
@@ -428,7 +439,7 @@ function unwrapLines(
       }
       // Recursively unwrap the inner content
       const innerResult: string[] = [];
-      unwrapLines(innerLines, 0, innerLines.length, innerResult, 0, null);
+      unwrapLines(innerLines, 0, innerLines.length, innerResult, null);
       for (const innerLine of innerResult) {
         if (isBlank(innerLine)) {
           result.push(bqPrefixStr);
@@ -451,12 +462,12 @@ function unwrapLines(
       const indent = lm.contentIndent;
       i++;
       while (i < end) {
-        const nextLine = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const nextLine = lines[i];
         // Blank line might be part of the list item (loose list) or end it
         if (isBlank(nextLine)) {
           // Check if the line after the blank is still indented (loose list)
           if (i + 1 < end) {
-            const afterBlank = baseIndent > 0 ? lines[i + 1].slice(Math.min(baseIndent, lines[i + 1].length)) : lines[i + 1];
+            const afterBlank = lines[i + 1];
             if (afterBlank.length >= indent && /^\s+/.test(afterBlank) && getIndentLevel(afterBlank) >= indent) {
               innerLines.push(""); // blank line within list item
               i++;
@@ -467,7 +478,7 @@ function unwrapLines(
         }
         // Check if this is a continuation line (indented enough)
         if (getIndentLevel(nextLine) >= indent) {
-          innerLines.push(nextLine.slice(indent));
+          innerLines.push(deindent(nextLine, indent));
           i++;
         } else if (!isBlank(nextLine) && paragraphContinues(nextLine) && !listMarker(nextLine) && !footnoteMarker(nextLine)) {
           // Lazy continuation
@@ -479,7 +490,7 @@ function unwrapLines(
       }
       // Recursively unwrap the inner content
       const innerResult: string[] = [];
-      unwrapLines(innerLines, 0, innerLines.length, innerResult, 0, null);
+      unwrapLines(innerLines, 0, innerLines.length, innerResult, null);
       // Emit: first line gets the marker prefix, rest get indent
       const indentStr = " ".repeat(indent);
       for (let j = 0; j < innerResult.length; j++) {
@@ -521,10 +532,47 @@ function unwrapLines(
   flushParagraph();
 }
 
-/** Get the number of leading space characters. */
-function getIndentLevel(line: string): number {
-  const m = /^( *)/.exec(line);
-  return m ? m[1].length : 0;
+/**
+ * Get the column width of leading whitespace, treating tabs as expanding
+ * to the next tab stop (multiples of tabSize).
+ */
+function getIndentLevel(line: string, tabSize: number = 4): number {
+  let col = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === " ") {
+      col++;
+    } else if (line[i] === "\t") {
+      col = Math.floor(col / tabSize + 1) * tabSize;
+    } else {
+      break;
+    }
+  }
+  return col;
+}
+
+/**
+ * Strip up to `columns` columns of leading whitespace from a line.
+ * Tab-aware: a tab expands to the next tab stop. Never consumes
+ * non-whitespace characters. If the line has less indentation than
+ * requested, all leading whitespace is stripped. If a tab overshoots
+ * the target, the tab is consumed entirely (the overshoot was purely
+ * serving as indentation, not content).
+ */
+function deindent(line: string, columns: number, tabSize: number = 4): string {
+  let col = 0;
+  let i = 0;
+  while (i < line.length && col < columns) {
+    if (line[i] === " ") {
+      col++;
+      i++;
+    } else if (line[i] === "\t") {
+      col = Math.floor(col / tabSize + 1) * tabSize;
+      i++;
+    } else {
+      break; // non-whitespace
+    }
+  }
+  return line.slice(i);
 }
 
 /** Normalize blockquote prefix to "> " */
@@ -585,7 +633,7 @@ export function wrap(text: string, columns: number): string {
     }
   }
 
-  wrapLines(lines, i, lines.length, result, columns, 0, null);
+  wrapLines(lines, i, lines.length, result, columns, null);
 
   return result.join("\n") + "\n";
 }
@@ -599,7 +647,6 @@ function wrapLines(
   end: number,
   result: string[],
   columns: number,
-  baseIndent: number,
   containerPrefix: string | null,
 ): void {
   let i = start;
@@ -633,7 +680,7 @@ function wrapLines(
 
   while (i < end) {
     const line = lines[i];
-    const effective = baseIndent > 0 ? line.slice(Math.min(baseIndent, line.length)) : line;
+    const effective = line;
 
     // --- Code fence ---
     const fence = codeFenceMarker(effective);
@@ -642,7 +689,7 @@ function wrapLines(
       emitLine(effective);
       i++;
       while (i < end) {
-        const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const inner = lines[i];
         emitLine(inner);
         if (/^[ ]{0,3}(`{3,}|~{3,})\s*$/.test(inner)) {
           const closeFence = codeFenceMarker(inner);
@@ -699,7 +746,7 @@ function wrapLines(
       }
       // Check if next line is a table separator — if so, this is a header
       if (i + 1 < end) {
-        const nextEffective = baseIndent > 0 ? lines[i + 1].slice(Math.min(baseIndent, lines[i + 1].length)) : lines[i + 1];
+        const nextEffective = lines[i + 1];
         if (isTableSeparator(nextEffective)) {
           inTable = true;
           emitLine(effective);
@@ -719,7 +766,7 @@ function wrapLines(
       i++;
       if (htype <= 5) {
         while (i < end) {
-          const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+          const inner = lines[i];
           emitLine(inner);
           if (isHTMLBlockEnd(inner, htype)) {
             i++;
@@ -730,7 +777,7 @@ function wrapLines(
       } else {
         // Types 6-7: consume until blank line
         while (i < end) {
-          const inner = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+          const inner = lines[i];
           if (isBlank(inner)) break;
           emitLine(inner);
           i++;
@@ -740,7 +787,7 @@ function wrapLines(
     }
 
     // --- Indented code block ---
-    if (baseIndent === 0 && containerPrefix === null && isIndentedCode(effective)) {
+    if (containerPrefix === null && isIndentedCode(effective)) {
       inTable = false;
       emitLine(effective);
       i++;
@@ -755,7 +802,7 @@ function wrapLines(
       innerLines.push(bq.rest);
       i++;
       while (i < end) {
-        const nextLine = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const nextLine = lines[i];
         const nextBq = blockquotePrefix(nextLine);
         if (nextBq) {
           innerLines.push(nextBq.rest);
@@ -768,7 +815,7 @@ function wrapLines(
         }
       }
       const innerResult: string[] = [];
-      wrapLines(innerLines, 0, innerLines.length, innerResult, columns - 2, 0, null);
+      wrapLines(innerLines, 0, innerLines.length, innerResult, columns - 2, null);
       for (const innerLine of innerResult) {
         if (isBlank(innerLine)) {
           result.push("> ");
@@ -788,10 +835,10 @@ function wrapLines(
       const indent = lm.contentIndent;
       i++;
       while (i < end) {
-        const nextLine = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+        const nextLine = lines[i];
         if (isBlank(nextLine)) {
           if (i + 1 < end) {
-            const afterBlank = baseIndent > 0 ? lines[i + 1].slice(Math.min(baseIndent, lines[i + 1].length)) : lines[i + 1];
+            const afterBlank = lines[i + 1];
             if (getIndentLevel(afterBlank) >= indent) {
               innerLines.push("");
               i++;
@@ -801,7 +848,7 @@ function wrapLines(
           break;
         }
         if (getIndentLevel(nextLine) >= indent) {
-          innerLines.push(nextLine.slice(indent));
+          innerLines.push(deindent(nextLine, indent));
           i++;
         } else if (paragraphContinues(nextLine) && !listMarker(nextLine) && !footnoteMarker(nextLine)) {
           innerLines.push(nextLine);
@@ -812,7 +859,7 @@ function wrapLines(
       }
       const indentStr = " ".repeat(indent);
       const innerResult: string[] = [];
-      wrapLines(innerLines, 0, innerLines.length, innerResult, columns - indent, 0, null);
+      wrapLines(innerLines, 0, innerLines.length, innerResult, columns - indent, null);
       for (let j = 0; j < innerResult.length; j++) {
         if (j === 0) {
           emitLine(lm.fullPrefix + innerResult[j]);
@@ -840,7 +887,7 @@ function wrapLines(
     let paraText = effective;
     i++;
     while (i < end) {
-      const nextLine = baseIndent > 0 ? lines[i].slice(Math.min(baseIndent, lines[i].length)) : lines[i];
+      const nextLine = lines[i];
       if (isBlank(nextLine) || !paragraphContinues(nextLine)) break;
       // If previous text ends with hard break, stop joining
       if (hasHardBreak(paraText)) break;
