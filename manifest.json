@@ -2,7 +2,7 @@
   "id": "hard-wrap",
   "name": "Hard Wrap",
   "version": "0.1.0",
-  "minAppVersion": "1.4.0",
+  "minAppVersion": "1.10.0",
   "description": "Transparently hard-wrap markdown files on disk while displaying them as soft-wrapped paragraphs in the editor.",
   "author": "alethiophile",
   "isDesktopOnly": false

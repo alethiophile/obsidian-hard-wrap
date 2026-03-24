@@ -66,19 +66,18 @@ using [monkey-around](https://github.com/pjeby/monkey-around):
   without this patch the editor would show hard-wrapped lines after
   toggling between source and reading mode.
 
-Both auto-save (the debounced `requestSave`) and manual save (Ctrl+S,
-close) go through `getViewData`, so all save paths produce hard-wrapped
-output. Patching `getViewData` rather than `save` is important because
-Obsidian also calls `getViewData` outside the save path. When a file is
-modified externally while the editor has unsaved changes, Obsidian
-performs a 3-way merge between `lastSavedData`, the current
-`getViewData()` return value, and the new disk content. Since
-`lastSavedData` and the disk content are both in hard-wrapped form,
-`getViewData()` must return wrapped text too — otherwise the merge would
-treat every re-wrapped line break as a conflicting change. Obsidian also
-uses `getViewData()` for change detection (comparing against
-`lastSavedData` to decide whether a save is needed), which likewise
-requires consistent representations.
+Both auto-save (the debounced `requestSave`) and manual save (Ctrl+S, close) go
+through `getViewData`, so all save paths produce hard-wrapped output. Patching
+`getViewData` rather than `save` is important because Obsidian also calls
+`getViewData` outside the save path. When a file is modified externally while
+the editor has unsaved changes, Obsidian performs a 3-way merge between
+`lastSavedData`, the current `getViewData()` return value, and the new disk
+content. Since `lastSavedData` and the disk content are both in hard-wrapped
+form, `getViewData()` must return wrapped text too — otherwise the merge would
+treat every re-wrapped line break as a conflicting change. Obsidian also uses
+`getViewData()` for change detection (comparing against `lastSavedData` to
+decide whether a save is needed), which likewise requires consistent
+representations.
 
 On plugin unload, all open markdown files are force-saved so they remain
 hard-wrapped on disk.
@@ -132,3 +131,8 @@ Obsidian at runtime). `monkey-around` is bundled.
 
 - **Search**: Obsidian indexes on-disk (hard-wrapped) content. A search
   for a phrase that spans a wrap boundary won't match.
+
+## Note on code authorship
+
+This plugin and its documentation were substantially created using AI. They have
+been tested and reviewed by the human author.
