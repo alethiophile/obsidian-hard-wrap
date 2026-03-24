@@ -93,6 +93,10 @@ export default class HardWrapPlugin extends Plugin {
     if (fm && "hard-wrap" in fm) {
       const val = fm["hard-wrap"];
       if (val === false || val === "false") return null; // Disabled for this file
+      if (val === true || val === "true") {
+        // Explicitly enabled, use global default
+        return { columns: this.settings.columns };
+      }
       const cols = Number(val);
       if (cols > 0) return { columns: cols }; // Per-file column width
       // If the value is truthy but not a valid number, use global default

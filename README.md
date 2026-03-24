@@ -82,6 +82,12 @@ hard-wrap: false    # disable for this file
 ---
 ```
 
+```yaml
+---
+hard-wrap: true     # enable with global default columns
+---
+```
+
 Omitting the key uses the global default.
 
 ## Commands
