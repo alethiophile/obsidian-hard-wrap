@@ -661,15 +661,28 @@ function wrapLines(
 
   function emitWrappedParagraph(text: string, firstLinePrefix: string, contPrefix: string): void {
     const prefixLen = containerPrefix ? containerPrefix.length : 0;
-    const firstAvail = columns - prefixLen - firstLinePrefix.length;
+
+    // Preserve leading whitespace on the first output line.
+    const leadMatch = text.match(/^( +)/);
+    const leadingWS = leadMatch ? leadMatch[1] : "";
+    // Preserve trailing whitespace on the last output line.
+    const trailMatch = text.match(/( +)$/);
+    const trailingWS = trailMatch ? trailMatch[1] : "";
+
+    const core = text.slice(leadingWS.length, text.length - trailingWS.length);
+
+    const firstAvail = columns - prefixLen - firstLinePrefix.length - leadingWS.length;
     const contAvail = columns - prefixLen - contPrefix.length;
 
-    const segments = splitIntoWrappableSegments(text);
+    const segments = splitIntoWrappableSegments(core);
     const wrappedLines = greedyWrap(segments, firstAvail, contAvail);
 
     for (let j = 0; j < wrappedLines.length; j++) {
       if (j === 0) {
-        emitLine(firstLinePrefix + wrappedLines[j]);
+        emitLine(firstLinePrefix + leadingWS + wrappedLines[j] +
+          (wrappedLines.length === 1 ? trailingWS : ""));
+      } else if (j === wrappedLines.length - 1) {
+        emitLine(contPrefix + wrappedLines[j] + trailingWS);
       } else {
         emitLine(contPrefix + wrappedLines[j]);
       }
@@ -960,39 +973,39 @@ function splitIntoWrappableSegments(text: string): Segment[] {
  * Takes segments and available widths, returns wrapped lines.
  */
 function greedyWrap(segments: Segment[], firstLineWidth: number, contLineWidth: number): string[] {
-  // Flatten segments into words, tracking which words can have breaks before them.
-  // "canBreakBefore" means we insert a space (and possibly a line break) before this word.
-  // It should be true only when there was actual whitespace in the original text.
-  const words: { text: string; canBreakBefore: boolean }[] = [];
+  // Flatten segments into words, tracking the literal separator (whitespace)
+  // that precedes each word.  Preserving the original separator text means
+  // that multiple spaces between words survive a wrap round-trip.
+  const words: { text: string; sep: string }[] = [];
 
-  // Track whether the last character emitted was from a space boundary
-  let lastEndedWithSpace = false;
+  // Pending whitespace that has not yet been attached to a word
+  let pendingSep = "";
 
   for (let si = 0; si < segments.length; si++) {
     const seg = segments[si];
     if (seg.breakable) {
-      // Split on spaces, preserving the spaces as implicit separators
+      // Split on single space boundaries, preserving runs of spaces as
+      // separate (possibly empty) parts.
       const parts = seg.text.split(/( +)/);
       for (let j = 0; j < parts.length; j++) {
         if (parts[j] === "") continue;
         if (/^ +$/.test(parts[j])) {
-          lastEndedWithSpace = true;
+          pendingSep = pendingSep + parts[j];
           continue;
         }
-        const breakBefore = words.length > 0 && (lastEndedWithSpace || seg.text[0] === " ");
-        words.push({ text: parts[j], canBreakBefore: breakBefore });
-        lastEndedWithSpace = false;
+        const sep = words.length > 0 ? (pendingSep || (seg.text[0] === " " ? " " : "")) : "";
+        words.push({ text: parts[j], sep });
+        pendingSep = "";
       }
-      // Check if this segment ended with space
+      // If segment ended with spaces, carry them forward
       if (seg.text.length > 0 && seg.text[seg.text.length - 1] === " ") {
-        lastEndedWithSpace = true;
+        if (!pendingSep) pendingSep = " ";
       }
     } else {
       // Unbreakable segment — treat as a single word.
-      // Only allow break before if there was a space before it.
-      const breakBefore = words.length > 0 && lastEndedWithSpace;
-      words.push({ text: seg.text, canBreakBefore: breakBefore });
-      lastEndedWithSpace = false;
+      const sep = words.length > 0 ? pendingSep : "";
+      words.push({ text: seg.text, sep });
+      pendingSep = "";
     }
   }
 
@@ -1004,17 +1017,17 @@ function greedyWrap(segments: Segment[], firstLineWidth: number, contLineWidth: 
 
   for (let w = 0; w < words.length; w++) {
     const word = words[w];
-    const sep = word.canBreakBefore ? " " : "";
-    const newLen = currentLine.length + sep.length + word.text.length;
+    const newLen = currentLine.length + word.sep.length + word.text.length;
     if (currentLine === "") {
       currentLine = word.text;
-    } else if (word.canBreakBefore && newLen > lineWidth) {
-      // Word doesn't fit — start new line
+    } else if (word.sep.length > 0 && newLen > lineWidth) {
+      // Word doesn't fit — start new line (drop the separator;
+      // the line break replaces it)
       resultLines.push(currentLine);
       currentLine = word.text;
       lineWidth = contLineWidth;
     } else {
-      currentLine = currentLine + sep + word.text;
+      currentLine = currentLine + word.sep + word.text;
     }
   }
   if (currentLine !== "") {
