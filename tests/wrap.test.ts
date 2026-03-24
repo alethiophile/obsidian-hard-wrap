@@ -511,3 +511,157 @@ describe("line endings", () => {
     assert.equal(result, "Line one line two.\n\nParagraph two.\n");
   });
 });
+
+// -----------------------------------------------------------------------
+// Unwrap idempotence: unwrap(unwrap(x)) === unwrap(x)
+// -----------------------------------------------------------------------
+describe("unwrap idempotence", () => {
+  it("paragraph already on one line", () => {
+    const input = "Already a single long line.\n";
+    assert.equal(unwrap(input), unwrap(unwrap(input)));
+  });
+
+  it("complex document", () => {
+    const input = [
+      "---",
+      "title: Test",
+      "---",
+      "",
+      "# Heading",
+      "",
+      "A long paragraph already on one line.",
+      "",
+      "- List item one.",
+      "- List item two.",
+      "",
+      "> A blockquote on one line.",
+      "",
+      "```",
+      "code block",
+      "```",
+      "",
+      "| A | B |",
+      "| - | - |",
+      "| 1 | 2 |",
+      "",
+    ].join("\n");
+    assert.equal(unwrap(input), unwrap(unwrap(input)));
+  });
+
+  it("hard-wrapped input", () => {
+    const input = "This is a paragraph\nthat has been hard-wrapped\nat a short line width.\n";
+    assert.equal(unwrap(input), unwrap(unwrap(input)));
+  });
+
+  it("content with hard line breaks", () => {
+    const input = "Line one\\\nLine two.\n\nLine three  \nLine four.\n";
+    assert.equal(unwrap(input), unwrap(unwrap(input)));
+  });
+});
+
+// -----------------------------------------------------------------------
+// Mode-switch round-trip: unwrap(wrap(unwrap(x))) === unwrap(x)
+// This simulates the reader-mode-and-back lifecycle:
+//   load from disk → unwrap → editor;  save → wrap → this.data;
+//   switch back → unwrap(this.data) → editor
+// -----------------------------------------------------------------------
+describe("mode-switch round-trip", () => {
+  it("basic paragraph", () => {
+    const disk = "This is a paragraph\nthat has been hard-wrapped.\n";
+    const editor = unwrap(disk);
+    assert.equal(unwrap(wrap(editor, 80)), editor);
+  });
+
+  it("complex document", () => {
+    const disk = [
+      "---",
+      "title: Test",
+      "---",
+      "",
+      "# Heading",
+      "",
+      "This is a paragraph that has been",
+      "hard-wrapped at a short line width.",
+      "",
+      "- List item one that",
+      "  continues here.",
+      "- Item two.",
+      "",
+      "> A blockquote that",
+      "> spans lines.",
+      "",
+      "```",
+      "code stays",
+      "exactly as is",
+      "```",
+      "",
+      "| A | B |",
+      "| - | - |",
+      "| 1 | 2 |",
+      "",
+      "Final paragraph.",
+      "",
+    ].join("\n");
+    const editor = unwrap(disk);
+    assert.equal(unwrap(wrap(editor, 60)), editor);
+  });
+
+  it("nested structures", () => {
+    const disk = "> > Nested quote\n> > continues here.\n\n[^1]: A footnote\n      that continues.\n";
+    const editor = unwrap(disk);
+    assert.equal(unwrap(wrap(editor, 80)), editor);
+  });
+});
+
+// -----------------------------------------------------------------------
+// Whitespace preservation in wrap round-trips
+// wrap() should not silently normalise whitespace that the user typed.
+// These tests assert exact round-trip: unwrap(wrap(x)) === x  when x is
+// already in unwrapped (editor) form.
+// -----------------------------------------------------------------------
+describe("whitespace preservation through wrap", () => {
+  it("preserves a single trailing space on a paragraph line", () => {
+    // A single trailing space has no markdown meaning — but wrap should
+    // not silently strip it.
+    const input = "Paragraph with trailing space. \n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+
+  it("preserves multiple interior spaces between words", () => {
+    const input = "Word  word.\n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+
+  it("preserves leading spaces on a paragraph (up to 3)", () => {
+    // CommonMark allows 0-3 leading spaces on a paragraph line.
+    const input = "  Paragraph with leading spaces.\n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+
+  it("preserves leading spaces when line is short enough to not wrap", () => {
+    const input = "   Three leading spaces.\n";
+    assert.equal(wrap(input, 80), input);
+  });
+
+  it("preserves double spaces between words when wrapping occurs", () => {
+    const input = "Short  words  with  double  spaces  scattered  throughout  this  rather  long  paragraph  that  wraps.\n";
+    const wrapped = wrap(input, 40);
+    const unwrapped = unwrap(wrapped);
+    assert.equal(unwrapped, input);
+  });
+
+  it("preserves trailing space on a line within a list item", () => {
+    const input = "- List item with trailing space. \n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+
+  it("preserves trailing space on a line within a blockquote", () => {
+    const input = "> Blockquote with trailing space. \n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+
+  it("preserves interior double space in a blockquote", () => {
+    const input = "> Word  word.\n";
+    assert.equal(unwrap(wrap(input, 80)), input);
+  });
+});
