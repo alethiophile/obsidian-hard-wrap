@@ -1,5 +1,5 @@
 * Todos
 
  - [ ] emit tabs properly if in tabs mode
- - [ ] fix bug with switching to reader mode and back
+ - [X] fix bug with switching to reader mode and back
  - [ ] make reader mode show single lines as well (?)
