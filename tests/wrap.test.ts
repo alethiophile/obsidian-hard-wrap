@@ -627,6 +627,24 @@ describe("whitespace preservation through wrap", () => {
     assert.equal(unwrap(wrap(input, 80)), input);
   });
 
+  it("does not double-space when unwrapping a line with trailing space", () => {
+    // A trailing space before a soft line break should not produce "  " at
+    // the join point — the trailing space is meaningless in CommonMark.
+    const input = "foo \nbar\n";
+    assert.equal(unwrap(input), "foo bar\n");
+  });
+
+  it("does not double-space in wrap when joining lines with trailing space", () => {
+    const input = "foo \nbar\n";
+    const wrapped = wrap(input, 80);
+    assert.equal(wrapped, "foo bar\n");
+  });
+
+  it("round-trips trailing space before soft break correctly", () => {
+    const input = "foo \nbar\n";
+    assert.equal(unwrap(wrap(input, 80)), "foo bar\n");
+  });
+
   it("preserves multiple interior spaces between words", () => {
     const input = "Word  word.\n";
     assert.equal(unwrap(wrap(input, 80)), input);

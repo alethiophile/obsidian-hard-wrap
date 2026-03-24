@@ -523,8 +523,11 @@ function unwrapLines(
       flushParagraph();
       paragraphBuffer = effective;
     } else {
-      // Join: append this line to the paragraph buffer with a space
-      paragraphBuffer = paragraphBuffer + " " + effective;
+      // Join: append this line to the paragraph buffer with a space.
+      // Trim trailing whitespace from the buffer first — a single trailing
+      // space before a soft line break has no CommonMark meaning, and
+      // keeping it would produce a double space at the join point.
+      paragraphBuffer = paragraphBuffer.trimEnd() + " " + effective;
     }
     i++;
   }
@@ -904,7 +907,7 @@ function wrapLines(
       if (isBlank(nextLine) || !paragraphContinues(nextLine)) break;
       // If previous text ends with hard break, stop joining
       if (hasHardBreak(paraText)) break;
-      paraText = paraText + " " + nextLine;
+      paraText = paraText.trimEnd() + " " + nextLine;
       i++;
     }
 
